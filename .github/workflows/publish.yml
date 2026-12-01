@@ -1,0 +1,45 @@
+name: Publish signed Android preview
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Full source commit used to build the APK
+        required: true
+      display:
+        description: Display version
+        required: true
+      build:
+        description: Android version code
+        required: true
+      source:
+        type: choice
+        options: [upstream, draft]
+        description: Original pipeline or a signed APK in this build's draft release
+permissions:
+  contents: write
+concurrency: android-preview-publish
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: warriorleavestar/jay-launcher
+          ref: 1ef9d249673a3741e70220bd9fbee1321bdc61d8
+          path: source
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet build signer -c Release -p:JaySource="$GITHUB_WORKSPACE/source"
+      - run: bash publish.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIEW_METADATA_SEED: ${{ secrets.PREVIEW_METADATA_SEED }}
+          DISPLAY_VERSION: ${{ inputs.display }}
+          BUILD_CODE: ${{ inputs.build }}
+          SOURCE_COMMIT: ${{ inputs.commit }}
+          INPUT_SOURCE: ${{ inputs.source }}
