@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+trap 'echo "::error::Publish failed at line $LINENO"' ERR
 upstream=warriorleavestar/jay-launcher
 [[ "$SOURCE_COMMIT" =~ ^[a-f0-9]{40}$ ]]
 [[ "$DISPLAY_VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
@@ -16,12 +17,23 @@ else
   test "$(gh release view "$tag" -R "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true
   gh release download "$tag" -R "$GITHUB_REPOSITORY" -p Jay-android.apk
 fi
-bt=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+bt="$ANDROID_HOME/build-tools/36.0.0"
 "$bt/apksigner" verify --print-certs Jay-android.apk > cert.txt
-test "$(sed -n 's/^Signer #[0-9]* certificate SHA-256 digest: //p' cert.txt)" = 595779309affcfebd61f591c3127a75c5471fbcd0f192539fbe5f52b951808e0
+fingerprints=$(sed -n 's/^Signer #[0-9][0-9]* certificate SHA-256 digest: //p' cert.txt)
+printf 'APK signer SHA-256: %s\n' "$fingerprints"
+test "$fingerprints" = 595779309affcfebd61f591c3127a75c5471fbcd0f192539fbe5f52b951808e0
 "$bt/aapt" dump badging Jay-android.apk > badging.txt
-read -r package < badging.txt
-[[ "$package" == "package: name='nz.work.minecraft.jay' versionCode='$BUILD_CODE' versionName='$DISPLAY_VERSION' "* ]]
+python3 - "$BUILD_CODE" "$DISPLAY_VERSION" <<'PACKAGE'
+import shlex, sys
+from pathlib import Path
+package = next(line for line in Path("badging.txt").read_text().splitlines() if line.startswith("package: "))
+fields = dict(word.split("=", 1) for word in shlex.split(package)[1:] if "=" in word)
+actual = [fields.get(k) for k in ("name", "versionCode", "versionName")]
+expected = ["nz.work.minecraft.jay", *sys.argv[1:]]
+print("APK package, build and version:", actual)
+if actual != expected:
+    raise SystemExit(f"Expected {expected}")
+PACKAGE
 previous=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '[.[] | select(.draft==false) | .tag_name | capture("^v[0-9]+[.][0-9]+[.][0-9]+[.](?<n>[0-9]+)$").n | tonumber] | max // 0')
 test "$BUILD_CODE" -gt "$previous"
 sha256sum Jay-android.apk > SHA256SUMS.txt
