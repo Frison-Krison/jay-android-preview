@@ -13,6 +13,7 @@ internal static class MobileGameOptions
         enableVsync:true
         entityDistanceScaling:0.75
         entityShadows:false
+        graphicsMode:0
         graphicsPreset:"fast"
         guiScale:0
         maxFps:60

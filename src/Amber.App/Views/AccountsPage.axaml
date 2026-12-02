@@ -98,18 +98,22 @@
             </DataTemplate>
           </ListBox.ItemTemplate>
         </ListBox>
-        <WrapPanel Grid.Row="2" Grid.ColumnSpan="2" Margin="8,4" ItemSpacing="8"
-                   IsVisible="{Binding Current.CanUploadSkin, FallbackValue=False}">
-          <TextBlock IsVisible="{Binding Current.IsOffline, FallbackValue=False}" VerticalAlignment="Center" TextWrapping="Wrap" Text="{l:T accounts.skin.local}" ToolTip.Tip="{l:T accounts.skin.local_hint}" />
-          <CheckBox IsVisible="{Binding Current.IsMicrosoft, FallbackValue=False}" x:Name="SlimSkin" Content="{l:T accounts.skin.slim}" />
-          <CheckBox IsChecked="{Binding RoomSkinsEnabled, Mode=TwoWay}" Content="{l:T accounts.skin.room}" />
-          <Button x:Name="ImportSkin" Click="ImportSkin_Click">
-            <Panel>
-              <TextBlock IsVisible="{Binding Current.IsOffline, FallbackValue=False}" Text="{l:T accounts.skin.import}" />
-              <TextBlock IsVisible="{Binding Current.IsMicrosoft, FallbackValue=False}" Text="{l:T accounts.skin.upload}" />
-            </Panel>
-          </Button>
-        </WrapPanel>
+        <StackPanel x:Name="GameSkin" Grid.Row="2" Grid.ColumnSpan="2">
+          <TextBlock Margin="8,4" Classes="hint" TextWrapping="Wrap"
+                     Text="{l:T accounts.skin.choose_account}" IsVisible="{Binding !Current.CanUploadSkin, FallbackValue=True}" />
+          <WrapPanel Margin="8,4" ItemSpacing="8"
+                     IsVisible="{Binding Current.CanUploadSkin, FallbackValue=False}">
+            <TextBlock IsVisible="{Binding Current.IsOffline, FallbackValue=False}" VerticalAlignment="Center" TextWrapping="Wrap" Text="{l:T accounts.skin.local}" ToolTip.Tip="{l:T accounts.skin.local_hint}" />
+            <CheckBox IsVisible="{Binding Current.IsMicrosoft, FallbackValue=False}" x:Name="SlimSkin" Content="{l:T accounts.skin.slim}" />
+            <CheckBox IsChecked="{Binding RoomSkinsEnabled, Mode=TwoWay}" Content="{l:T accounts.skin.room}" />
+            <Button x:Name="ImportSkin" Click="ImportSkin_Click">
+              <Panel>
+                <TextBlock IsVisible="{Binding Current.IsOffline, FallbackValue=False}" Text="{l:T accounts.skin.import}" />
+                <TextBlock IsVisible="{Binding Current.IsMicrosoft, FallbackValue=False}" Text="{l:T accounts.skin.upload}" />
+              </Panel>
+            </Button>
+          </WrapPanel>
+        </StackPanel>
       </Grid>
     </Border>
 

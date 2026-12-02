@@ -444,8 +444,8 @@ internal sealed partial class SelfTest
             string.Join(",", shell.Sections.Select(x => x.Id)));
         Check("朋友页：还没有朋友时给【复制我的好友码】和【添加朋友…】，没有空列表", Dispatcher.UIThread.Invoke(() =>
             page.PeopleEmpty.IsEffectivelyVisible && page.CopyMyCodeButton.IsEffectivelyVisible && page.EmptyAddButton.IsEffectivelyVisible && !page.FriendListCard.IsVisible));
-        Check("朋友页：没连能送信的网络时写明，并给【连接网络】", Dispatcher.UIThread.Invoke(() =>
-            page.DeliveryText.Text == L.T("people.delivery.none") && page.ConnectNetworkButton.IsEffectivelyVisible));
+        Check("朋友页：首次加好友提供房间和好友码，不要求连接网络", Dispatcher.UIThread.Invoke(() =>
+            page.DeliveryText.Text == L.T("people.delivery.none") && !page.ConnectNetworkButton.IsEffectivelyVisible));
         await ShotAsync("shell-people-empty");
 
         byte[] Key(byte n)

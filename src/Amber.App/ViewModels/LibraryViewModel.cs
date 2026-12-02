@@ -77,6 +77,9 @@ public sealed partial class LibraryViewModel : PageViewModel
     /// <summary>The launch engine: the continue card's Play button is its primary command.</summary>
     public HomeViewModel Home => _home;
 
+    [RelayCommand]
+    private void ImportSkin() => Navigate?.Invoke("me#GameSkin");
+
     public LibraryViewModel(LauncherService service, HomeViewModel home, ActivityViewModel activity)
     {
         _service = service;

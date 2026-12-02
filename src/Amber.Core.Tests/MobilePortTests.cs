@@ -1752,7 +1752,8 @@ public sealed class MobilePortTests
             activity, StringComparison.Ordinal);
         Assert.Contains("return drewAnimatedFeedback", activity, StringComparison.Ordinal);
         Assert.Contains("PostInvalidateOnAnimation()", activity, StringComparison.Ordinal);
-        Assert.Contains("PostInvalidateDelayed(100)", activity, StringComparison.Ordinal);
+        Assert.Contains("PostDelayed(PollControls, 100)", activity, StringComparison.Ordinal);
+        Assert.DoesNotContain("PostInvalidateDelayed(100)", activity, StringComparison.Ordinal);
     }
 
     [Theory]

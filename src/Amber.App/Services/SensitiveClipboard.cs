@@ -88,10 +88,17 @@ internal static class ClipboardErrors
 /// <summary>Avalonia 的剪贴板（都在界面线程上调用）。</summary>
 internal sealed class AvaloniaClipboard(Avalonia.Input.Platform.IClipboard clipboard) : IClipboardText
 {
-    public static IClipboardText? FromMainWindow() =>
-        Avalonia.Application.Current?.ApplicationLifetime is Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime { MainWindow.Clipboard: { } clipboard }
-            ? new AvaloniaClipboard(clipboard)
-            : null;
+    public static IClipboardText? FromMainWindow()
+    {
+        var top = Avalonia.Application.Current?.ApplicationLifetime switch
+        {
+            Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime desktop => desktop.MainWindow,
+            Avalonia.Controls.ApplicationLifetimes.ISingleViewApplicationLifetime { MainView: { } view } =>
+                Avalonia.Controls.TopLevel.GetTopLevel(view),
+            _ => null
+        };
+        return top?.Clipboard is { } clipboard ? new AvaloniaClipboard(clipboard) : null;
+    }
 
     /// <summary>Copies plain text to the main window's clipboard; false when there is none or another program holds it (a busy clipboard must not close Jay).</summary>
     public static async Task<bool> TrySetTextAsync(string text)

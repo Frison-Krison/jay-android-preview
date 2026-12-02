@@ -57,9 +57,10 @@
 
   <ScrollViewer x:Name="LibraryScroll" Classes="page-scroll" HorizontalScrollBarVisibility="Disabled">
     <StackPanel Spacing="16" Margin="0,0,0,16">
-      <Grid ColumnDefinitions="*,Auto" svc:ThemeRegion.Name="library.title">
+      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6" svc:ThemeRegion.Name="library.title">
         <TextBlock Classes="h1" Text="{Binding Title}" Margin="0" VerticalAlignment="Center" />
-        <Button x:Name="NewInstanceButton" Grid.Column="1" Classes="secondary" Command="{Binding NewInstanceCommand}"
+        <Button x:Name="ImportSkinButton" Grid.Column="1" Classes="secondary" Content="{l:T library.import_skin}" Command="{Binding ImportSkinCommand}" />
+        <Button x:Name="NewInstanceButton" Grid.Column="2" Classes="secondary" Command="{Binding NewInstanceCommand}"
                 ToolTip.Tip="Ctrl+N" AutomationProperties.Name="{l:T library.new}">
           <StackPanel Orientation="Horizontal" Spacing="6">
             <Path Classes="icon" Data="{StaticResource Icon.Plus}" Width="16" Height="16" />

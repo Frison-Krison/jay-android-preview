@@ -64,6 +64,8 @@ internal sealed partial class SelfTest
             var page = window.PageHost.GetVisualDescendants().OfType<LibraryPage>().FirstOrDefault();
 
             Check("游戏库：打开 Jay 落在游戏库主页", main.Shell.Router.Current == Route.Library && page is not null);
+            Check("游戏库：首页有导入皮肤入口", page?.ImportSkinButton.IsEffectivelyVisible == true
+                && page.ImportSkinButton.Command == library.ImportSkinCommand);
             Check("游戏库：5 个实例都在", library.TotalCount == 5 && library.Cards.Count == 5, $"{library.TotalCount}");
             Check("游戏库：继续玩是上次玩的那个，按钮是琥珀色开始键", library.Continue?.Id == "fabric-1.20.1" && page?.ContinuePlay.Classes.Contains("play") == true
                 && page.ContinuePlay.IsEffectivelyVisible,
