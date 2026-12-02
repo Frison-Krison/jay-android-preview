@@ -50,9 +50,11 @@ public sealed class ContactDeviceItem(Contact device, ContactItem person)
 }
 
 /// <summary>An add-contact exchange under way: waiting, asking me, or the emoji to compare.</summary>
-public sealed class ContactRequestItem(PendingContact pending)
+public sealed class ContactRequestItem(PendingContact pending, string? shareCode = null)
 {
     public PendingContact Pending { get; } = pending;
+    public string? ShareCode { get; } = shareCode;
+    public bool HasShareCode => ShareCode is not null;
     public ContactStep Step { get; } = pending.Step;
     public string Who => Pending.Name.Length > 0 ? Pending.Name + " · " + Pending.Fingerprint : Pending.Fingerprint;
 
@@ -88,6 +90,8 @@ public sealed partial class MultiplayerViewModel
     private ContactBook? _contacts;
     private ContactPost? _post;
     private ContactPost? _roomContacts;
+    private ContactPost? _sharedContacts;
+    private readonly Dictionary<PendingContact, string?> _sharedRequests = [];
     private IPublicNetwork? _postNetwork;
     private DirectoryKeyMemory? _directoryKeys;
     private DispatcherTimer? _mailTimer;
@@ -104,6 +108,8 @@ public sealed partial class MultiplayerViewModel
         {
             _contactsDir = value;
             _contacts = null;
+            _sharedContacts = null;
+            _sharedRequests.Clear();
             _post = null;
             RefreshContacts();
         }
@@ -170,6 +176,22 @@ public sealed partial class MultiplayerViewModel
         }
     }
 
+    private ContactPost SharedContacts => _sharedContacts ??= new ContactPost(() => Identity.KeyPair, Contacts, (message, ct) =>
+    {
+        ct.ThrowIfCancellationRequested();
+        var pending = Contacts.Pending.First(p => p.PublicKey.AsSpan().SequenceEqual(message.To));
+        _sharedRequests[pending] = ContactTransfer.Encode(Identity.KeyPair, message);
+        RefreshContacts();
+        return Task.CompletedTask;
+    }, Path.Combine(ContactsDir, "shared-contact-seen.json"));
+
+    [RelayCommand]
+    private async Task CopyContactTransferAsync(ContactRequestItem? item)
+    {
+        if (ShowPublicNetworks && item?.ShareCode is { } code && await SecretClipboard.CopyAsync(code))
+            SetStatus(StatusMessage.Success("multiplayer.contacts.transfer_copied"));
+    }
+
     private ContactPost? DeliveryForContact(byte[] key) =>
         _roomContacts is not null && _messengerChat?.Roster.Any(p => p.PublicKey.AsSpan().SequenceEqual(key)) == true
             ? _roomContacts : Post;
@@ -234,8 +256,10 @@ public sealed partial class MultiplayerViewModel
         foreach (var person in people.OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase)) ContactList.Add(person);
         ContactRequests.Clear();
         var pending = book.Pending;
+        foreach (var old in _sharedRequests.Keys.Except(pending).ToArray())
+            _sharedRequests.Remove(old);
         foreach (var p in pending.OrderByDescending(p => p.Step == ContactStep.Compare).ThenByDescending(p => p.Step == ContactStep.AskingMe))
-            ContactRequests.Add(new ContactRequestItem(p));
+            ContactRequests.Add(new ContactRequestItem(p, _sharedRequests.GetValueOrDefault(p)));
 
         // Someone asks to add me, or the emoji are ready: one request each in the activity centre.
         var wanted = new HashSet<string>();
@@ -301,6 +325,21 @@ public sealed partial class MultiplayerViewModel
     private async Task AddContactAsync()
     {
         var text = ContactCodeInput.Trim();
+        if (!ShowPublicNetworks) return;
+        if (text.StartsWith(ContactTransfer.Prefix, StringComparison.Ordinal))
+        {
+            if (ContactTransfer.Open(Identity.KeyPair, text) is not { } opened)
+            {
+                SetStatus(StatusMessage.Warning("multiplayer.contacts.bad_code"));
+                return;
+            }
+            await SharedContacts.ReceiveRoomContactAsync(opened.Sender, opened.Message, ChatName, default);
+            if (opened.Message.Kind == MailKind.Hello && Contacts.Pending.FirstOrDefault(p =>
+                    p.Step == ContactStep.AskingMe && p.PublicKey.AsSpan().SequenceEqual(opened.Sender)) is { } request)
+                _sharedRequests.TryAdd(request, null);
+            ContactCodeInput = "";
+            return;
+        }
         if (!ContactCode.TryParse(text, out var key))
         {
             if (RouteMisplacedCode(text, PastedCodeKind.ContactCode, () => ContactCodeInput = "")) return;
@@ -334,16 +373,17 @@ public sealed partial class MultiplayerViewModel
             SetStatus(StatusMessage.Info("multiplayer.contacts.already"));
             return false;
         }
-        if (DeliveryForContact(key) is not { } post)
+        if (Contacts.Pending.Any(p => p.PublicKey.AsSpan().SequenceEqual(key)))
         {
-            SetStatus(StatusMessage.Warning("multiplayer.contacts.public_hint"));
+            SetStatus(StatusMessage.Info("multiplayer.contacts.requests"));
             return false;
         }
+        var post = DeliveryForContact(key) ?? SharedContacts;
         try
         {
             if (await post.AddAsync(key, ChatName, default))
             {
-                SetStatus(StatusMessage.Success("multiplayer.contacts.hello_sent"));
+                SetStatus(StatusMessage.Success(post == _sharedContacts ? "multiplayer.contacts.transfer_next" : "multiplayer.contacts.hello_sent"));
                 return true;
             }
         }
@@ -359,11 +399,7 @@ public sealed partial class MultiplayerViewModel
     private async Task AcceptContactAsync(ContactRequestItem? item)
     {
         if (item is null || !ShowPublicNetworks) return;
-        if (DeliveryForContact(item.Pending.PublicKey) is not { } post)
-        {
-            SetStatus(StatusMessage.Warning("multiplayer.contacts.public_hint"));
-            return;
-        }
+        var post = _sharedRequests.ContainsKey(item.Pending) ? SharedContacts : DeliveryForContact(item.Pending.PublicKey) ?? SharedContacts;
         try { await post.AcceptAsync(item.Pending.PublicKey, ChatName, default); }
         catch (Exception e) when (IsMailError(e))
         {

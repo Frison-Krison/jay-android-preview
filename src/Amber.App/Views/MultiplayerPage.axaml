@@ -1151,6 +1151,8 @@
                     <Border Classes="callout" Padding="10,8" Margin="0,3">
                       <StackPanel Spacing="6">
                         <TextBlock Text="{Binding Title}" TextWrapping="Wrap" FontWeight="SemiBold" />
+                        <Button Classes="small" IsVisible="{Binding HasShareCode}" Content="{l:T multiplayer.contacts.copy_transfer}"
+                                Command="{Binding $parent[ItemsControl].((vm:MultiplayerViewModel)DataContext).CopyContactTransferCommand}" CommandParameter="{Binding}" />
                         <!-- The emoji check: big, each with its name under it (and read out for screen readers). -->
                         <StackPanel Spacing="6" IsVisible="{Binding IsComparing}">
                           <ItemsControl x:Name="ContactEmoji" ItemsSource="{Binding Emoji}" AutomationProperties.Name="{Binding EmojiSpoken}">

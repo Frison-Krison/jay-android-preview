@@ -10,12 +10,15 @@ public sealed partial class MobileLauncherView : UserControl
 {
     private const double CompactBelow = 720;
     private readonly Grid _shellGrid;
+    private readonly ContentControl _pageHost;
     private readonly Button _resumeGameButton;
     private Action? _resumeGame;
 
     public MobileLauncherView()
     {
         AvaloniaXamlLoader.Load(this);
+        _pageHost = this.FindControl<ContentControl>("PageHost")
+            ?? throw new InvalidOperationException("Mobile page host is missing.");
         _shellGrid = this.FindControl<Grid>("ShellGrid")
             ?? throw new InvalidOperationException("Mobile launcher shell grid is missing.");
         _resumeGameButton = this.FindControl<Button>("ResumeGameButton")
@@ -38,6 +41,30 @@ public sealed partial class MobileLauncherView : UserControl
             if (main.CurrentPage is not ViewModels.MultiplayerViewModel) main.Shell.Navigate("play");
             if (main.Multiplayer.IsIdle) main.Multiplayer.ScanCommand.Execute(null);
         }
+    }
+
+    private ViewModels.MainViewModel? _main;
+
+    protected override void OnDataContextChanged(EventArgs e)
+    {
+        base.OnDataContextChanged(e);
+        if (_main is not null) _main.Shell.FieldRequested -= RevealField;
+        _main = DataContext as ViewModels.MainViewModel;
+        if (_main is not null) _main.Shell.FieldRequested += RevealField;
+    }
+
+    private void RevealField(string? field)
+    {
+        if (string.IsNullOrEmpty(field)) return;
+        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            if (_main?.Shell.Router.Current.Fragment != field) return;
+            _pageHost.UpdateLayout();
+            var target = _pageHost.GetVisualDescendants().OfType<Control>()
+                .FirstOrDefault(c => c.Name == field || c.Name == field + "Box");
+            // A card can be taller than the screen. Reveal its top, where the form starts.
+            target?.BringIntoView(new Rect(0, 0, 1, 1));
+        }, Avalonia.Threading.DispatcherPriority.Loaded);
     }
 
     private void OnResumeGame(object? sender, RoutedEventArgs e) => _resumeGame?.Invoke();

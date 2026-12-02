@@ -63,7 +63,7 @@ public sealed partial class PeopleViewModel : PageViewModel
         : L.T("people.delivery.none");
 
     public bool CanDeliver => _multiplayer.IsPublicConnected;
-    public bool ShowConnect => !IsChildMode && !CanDeliver;
+    public bool ShowConnect => HasFriends && !CanDeliver;
 
     /// <summary>Friend requests that are somewhere between "sent" and "emoji compared".</summary>
     public int RequestCount => _multiplayer.ContactRequests.Count;
@@ -81,6 +81,7 @@ public sealed partial class PeopleViewModel : PageViewModel
         OnPropertyChanged(nameof(CanInvite));
         OnPropertyChanged(nameof(ShowInviteHint));
         OnPropertyChanged(nameof(HasFriends));
+        OnPropertyChanged(nameof(ShowConnect));
         OnPropertyChanged(nameof(IsEmpty));
         OnPropertyChanged(nameof(ShowPickHint));
     }

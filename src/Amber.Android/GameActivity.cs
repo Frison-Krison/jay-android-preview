@@ -53,6 +53,16 @@ public sealed class GameActivity : Activity, ISurfaceHolderCallback
 
         var root = new FrameLayout(this);
         var surface = new SurfaceView(this);
+        surface.LayoutChange += (_, _) =>
+        {
+            // Minecraft draws into the buffer; SurfaceView scales it to fill the tablet.
+            // Leave the system UI and touch controls at the screen's native resolution.
+            int w = surface.Width, h = surface.Height;
+            int shortSide = Math.Min(w, h);
+            if (shortSide <= 0) return;
+            double scale = Math.Min(1, 900d / shortSide);
+            surface.Holder!.SetFixedSize((int)Math.Round(w * scale), (int)Math.Round(h * scale));
+        };
         surface.Holder!.AddCallback(this);
         root.AddView(surface, MatchParent());
         _touchOverlay = new TouchControlOverlay(this)
@@ -277,6 +287,7 @@ public sealed class GameActivity : Activity, ISurfaceHolderCallback
 
     public void SurfaceChanged(ISurfaceHolder holder, Format format, int width, int height)
     {
+        _touchOverlay?.SetRenderSize(width, height);
         NativeJvmHost.SetSurface(holder.Surface);
     }
 
@@ -359,6 +370,16 @@ internal sealed class TouchControlOverlay : View, ITouchInputSink
     private bool _hasMousePosition;
     private (double X, double Y) _touchMovement;
     private (double X, double Y) _hardwareMovement;
+    private int _renderWidth, _renderHeight;
+    internal void SetRenderSize(int width, int height)
+    {
+        _renderWidth = width;
+        _renderHeight = height;
+        PostInvalidateOnAnimation();
+    }
+
+    private int RenderWidth => _renderWidth > 0 ? _renderWidth : Width;
+    private int RenderHeight => _renderHeight > 0 ? _renderHeight : Height;
     private bool? _lastGameplayControlsActive;
     private bool? _lastTextInputFocused;
     private long _nextLongPressToken;
@@ -498,8 +519,36 @@ internal sealed class TouchControlOverlay : View, ITouchInputSink
         // surface gesture is active so the progress ring does not advance in visible 100 ms jumps.
         if (animatingHoldFeedback || _router.InventorySplitSelections.Count > 0)
             PostInvalidateOnAnimation();
-        else
-            PostInvalidateDelayed(100);
+    }
+
+    // The software overlay spans the entire screen. Poll for changes without repainting the
+    // texture on every poll; Minecraft can open a menu without an Android touch event.
+    protected override void OnAttachedToWindow()
+    {
+        base.OnAttachedToWindow();
+        PostDelayed(PollControls, 100);
+    }
+
+    protected override void OnDetachedFromWindow()
+    {
+        RemoveCallbacks(PollControls);
+        base.OnDetachedFromWindow();
+    }
+
+    private void PollControls()
+    {
+        if (!IsAttachedToWindow) return;
+        if (IsShown && HasWindowFocus)
+        {
+            bool gameplay = GameplayActive;
+            int focus = TextInputFocusState;
+            _softKeyboardSession.Observe(gameplay, focus);
+            var oldScale = _minecraftGuiScale;
+            UpdateViewportGeometry();
+            if (gameplay != _lastGameplayControlsActive || _softKeyboardSession.AcceptsConnection(focus) != _lastTextInputFocused ||
+                oldScale != _minecraftGuiScale) PostInvalidateOnAnimation();
+        }
+        PostDelayed(PollControls, 100);
     }
 
     private void DrawSoftKeyboardPreview(Canvas canvas)
@@ -960,15 +1009,15 @@ internal sealed class TouchControlOverlay : View, ITouchInputSink
     }
 
     private bool TryGetHotbarSlot(double x, double y, out int slot) =>
-        TouchHudGeometry.ForViewport(Width, Height, _minecraftGuiScale).TryGetSlot(x, y, out slot);
+        TouchHudGeometry.ForViewport(RenderWidth, RenderHeight, _minecraftGuiScale).TryGetSlot(x, y, out slot);
 
     private double CurrentAspectRatio() => Height > 0 ? Width / (double)Height : 16d / 9d;
 
     private void UpdateViewportGeometry()
     {
         _profile.ViewportAspectRatio = CurrentAspectRatio();
-        _profile.ViewportWidthPixels = Width;
-        _profile.ViewportHeightPixels = Height;
+        _profile.ViewportWidthPixels = RenderWidth;
+        _profile.ViewportHeightPixels = RenderHeight;
         var now = SystemClock.UptimeMillis();
         if (now >= _nextGuiScalePoll)
         {
@@ -1238,6 +1287,7 @@ internal sealed class TouchControlOverlay : View, ITouchInputSink
                     return true;
                 }
                 var handled = _router.Press(pointerId, x, y, gameplay);
+                if (control is not null) PostInvalidateOnAnimation();
                 if (handled && control is null)
                 {
                     // Pointer IDs are recycled aggressively (usually ID 0 for each new
@@ -1260,7 +1310,7 @@ internal sealed class TouchControlOverlay : View, ITouchInputSink
                             _longPressTokens.Remove(pointerId);
                             _longPressIndicators.Remove(pointerId);
                         }
-                        Invalidate();
+                        else PostInvalidateOnAnimation();
                     }, LongPressDelayMs);
                 }
                 return handled;
@@ -1307,6 +1357,7 @@ internal sealed class TouchControlOverlay : View, ITouchInputSink
                 // Capture this before Release removes the pointer. Overlay controls (especially
                 // the keyboard button) must not be mistaken for taps on a Minecraft text field.
                 var syncTextInput = _router.TargetsGameSurface(releasedId);
+                if (!syncTextInput || _router.IsLongPress(releasedId)) PostInvalidateOnAnimation();
                 var released = _router.ReleaseAt(releasedId, releasedX, releasedY);
                 if (released && syncTextInput && !GameplayActive)
                     PostDelayed(() => SyncSoftKeyboardAfterTap(releasedX, releasedY, touchedTextInput), 140);
@@ -1318,6 +1369,7 @@ internal sealed class TouchControlOverlay : View, ITouchInputSink
                 _hotbarPointers.Clear();
                 _textInputPointers.Clear();
                 _router.CancelAll();
+                PostInvalidateOnAnimation();
                 return true;
             default:
                 return false;
@@ -1385,6 +1437,7 @@ internal sealed class TouchControlOverlay : View, ITouchInputSink
 
     public void SetMovement(double x, double y)
     {
+        if (_touchMovement != (x, y)) PostInvalidateOnAnimation();
         _touchMovement = (x, y);
         DispatchCombinedMovement();
     }
@@ -1393,7 +1446,7 @@ internal sealed class TouchControlOverlay : View, ITouchInputSink
     {
         // A swipe across the same fraction of a tablet should turn by the same angle at
         // native or reduced render resolution. Physical mice keep their unscaled deltas.
-        var scale = 800d / Math.Max(1, Math.Min(Width, Height));
+        var scale = 800d / Math.Max(1, Math.Min(RenderWidth, RenderHeight));
         DispatchLook(x * scale, y * scale);
     }
 

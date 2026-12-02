@@ -111,7 +111,7 @@
         </Grid>
       </Border>
       <ContentControl Grid.Row="1" Content="{Binding Activity.FirstRequest}" IsVisible="{Binding Activity.HasRequests}" Margin="12,4" />
-      <ContentControl Grid.Row="2" Content="{Binding CurrentPage}" Margin="18,12,18,18" />
+      <ContentControl x:Name="PageHost" Grid.Row="2" Content="{Binding CurrentPage}" Margin="18,12,18,18" />
     </Grid>
     <Border Grid.ColumnSpan="2" Background="{DynamicResource Overlay}" Padding="16"
             IsVisible="{Binding Activity.IsOpen}">

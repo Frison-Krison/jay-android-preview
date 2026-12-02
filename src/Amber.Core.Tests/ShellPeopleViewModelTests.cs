@@ -124,7 +124,7 @@ public sealed class ShellPeopleViewModelTests
             Assert.True(people.IsEmpty);
             Assert.False(people.HasFriends);
             Assert.False(people.CanDeliver);
-            Assert.True(people.ShowConnect);
+            Assert.False(people.ShowConnect);
             Assert.Equal(L.T("people.delivery.none"), people.DeliveryText);
 
             mp.Contacts.Import([

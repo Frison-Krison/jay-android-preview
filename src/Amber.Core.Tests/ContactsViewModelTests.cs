@@ -95,11 +95,56 @@ public sealed class ContactsViewModelTests : IDisposable
         Assert.Equal(MultiplayerTab.Settings, vm.Tab);
         Assert.Equal(code, vm.ContactCodeInput);
 
-        // Not connected to a public network: nothing is started, the code stays in the box.
         vm.AddContactCommand.Execute(null);
         Dispatcher.UIThread.RunJobs();
-        Assert.Empty(vm.ContactRequests);
-        Assert.Equal(code, vm.ContactCodeInput);
+        Assert.True(Assert.Single(vm.ContactRequests).HasShareCode);
+        Assert.Empty(vm.ContactCodeInput);
+    });
+
+    [Fact]
+    public void TwoDisconnectedPlayersCanExchangeAndVerifyFriendRequests() => UiTestThread.Run(() =>
+    {
+        using var first = new LauncherService(new AppSettings { GameDirectory = TestDataDir.Path });
+        using var second = new LauncherService(new AppSettings { GameDirectory = TestDataDir.Path });
+        MultiplayerViewModel Player(LauncherService service, string name)
+        {
+            var path = Path.Combine(_root, name);
+            var vm = new MultiplayerViewModel(service);
+            vm.UseTestIdentity(path);
+            vm.ContactsDir = path;
+            Assert.False(vm.IsPublicConnected);
+            return vm;
+        }
+        static void Paste(MultiplayerViewModel vm, string code)
+        {
+            vm.ContactCodeInput = code;
+            vm.AddContactCommand.Execute(null);
+            Dispatcher.UIThread.RunJobs();
+        }
+        var alice = Player(first, "alice");
+        var bob = Player(second, "bob");
+        Paste(alice, bob.MyContactCode);
+        var hello = Assert.Single(alice.ContactRequests).ShareCode!;
+        using var stranger = X25519KeyPair.Generate();
+        Assert.Null(ContactTransfer.Open(stranger, hello));
+        Paste(bob, hello);
+        Paste(bob, hello);
+        var request = Assert.Single(bob.ContactRequests);
+        Assert.True(request.IsAskingMe);
+        bob.AcceptContactCommand.Execute(request);
+        Dispatcher.UIThread.RunJobs();
+        Paste(alice, Assert.Single(bob.ContactRequests).ShareCode!);
+        Paste(bob, Assert.Single(alice.ContactRequests).ShareCode!);
+        var a = Assert.Single(alice.ContactRequests);
+        var b = Assert.Single(bob.ContactRequests);
+        Assert.Equal(4, a.Emoji.Count);
+        Assert.Equal(a.Emoji, b.Emoji);
+        Assert.False(alice.HasContacts);
+        alice.ConfirmContactCommand.Execute(a);
+        bob.ConfirmContactCommand.Execute(b);
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(alice.Contacts.IsVerified(bob.Identity.PublicKey));
+        Assert.True(bob.Contacts.IsVerified(alice.Identity.PublicKey));
     });
 
     [Fact]
