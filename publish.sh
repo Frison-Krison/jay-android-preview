@@ -36,12 +36,24 @@ if actual != expected:
 PACKAGE
 previous=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '[.[] | select(.draft==false) | .tag_name | capture("^v[0-9]+[.][0-9]+[.][0-9]+[.](?<n>[0-9]+)$").n | tonumber] | max // 0')
 test "$BUILD_CODE" -gt "$previous"
-sha256sum Jay-android.apk > SHA256SUMS.txt
+assets=(Jay-android.apk)
+if [[ -n "${CRITICAL_REASON:-}" ]]; then
+  python3 - <<'PYTHON'
+import os
+from pathlib import Path
+reason = os.environ["CRITICAL_REASON"].strip()
+if not 1 <= len(reason.encode("utf-16-le")) // 2 <= 400 or not reason.isprintable():
+    raise SystemExit("The critical update reason must be one printable line of 1–400 characters.")
+Path("critical-update.txt").write_text(reason + "\n", encoding="utf-8")
+PYTHON
+  assets+=(critical-update.txt)
+fi
+sha256sum "${assets[@]}" > SHA256SUMS.txt
 dotnet "$GITHUB_WORKSPACE/signer/bin/Release/net10.0/Signer.dll" "$tag" "$BUILD_CODE" "$SOURCE_COMMIT" SHA256SUMS.txt SHA256SUMS.txt.sigs "$GITHUB_WORKSPACE/preview-metadata.pub"
 if gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
   test "$(gh release view "$tag" -R "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true
-  gh release upload "$tag" Jay-android.apk SHA256SUMS.txt SHA256SUMS.txt.sigs -R "$GITHUB_REPOSITORY" --clobber
+  gh release upload "$tag" "${assets[@]}" SHA256SUMS.txt SHA256SUMS.txt.sigs -R "$GITHUB_REPOSITORY" --clobber
 else
-  gh release create "$tag" Jay-android.apk SHA256SUMS.txt SHA256SUMS.txt.sigs -R "$GITHUB_REPOSITORY" --draft --title "Jay Android $DISPLAY_VERSION (build $BUILD_CODE)" --notes "Android preview. Source commit: $SOURCE_COMMIT"
+  gh release create "$tag" "${assets[@]}" SHA256SUMS.txt SHA256SUMS.txt.sigs -R "$GITHUB_REPOSITORY" --draft --title "Jay Android $DISPLAY_VERSION (build $BUILD_CODE)" --notes "Android preview. Source commit: $SOURCE_COMMIT"
 fi
 gh release edit "$tag" -R "$GITHUB_REPOSITORY" --draft=false --latest

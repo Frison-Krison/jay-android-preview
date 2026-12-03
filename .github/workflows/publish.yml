@@ -11,6 +11,10 @@ on:
       build:
         description: Android version code
         required: true
+      critical_reason:
+        description: Optional reason players must install this critical bug fix (one line)
+        required: false
+        type: string
       source:
         type: choice
         options: [upstream, draft]
@@ -43,3 +47,4 @@ jobs:
           BUILD_CODE: ${{ inputs.build }}
           SOURCE_COMMIT: ${{ inputs.commit }}
           INPUT_SOURCE: ${{ inputs.source }}
+          CRITICAL_REASON: ${{ inputs.critical_reason }}
