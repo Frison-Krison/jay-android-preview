@@ -54,6 +54,6 @@ if gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
   test "$(gh release view "$tag" -R "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true
   gh release upload "$tag" "${assets[@]}" SHA256SUMS.txt SHA256SUMS.txt.sigs -R "$GITHUB_REPOSITORY" --clobber
 else
-  gh release create "$tag" "${assets[@]}" SHA256SUMS.txt SHA256SUMS.txt.sigs -R "$GITHUB_REPOSITORY" --draft --title "Jay Android $DISPLAY_VERSION (build $BUILD_CODE)" --notes "Android preview. Source commit: $SOURCE_COMMIT"
+  gh release create "$tag" "${assets[@]}" SHA256SUMS.txt SHA256SUMS.txt.sigs -R "$GITHUB_REPOSITORY" --draft --title "Jay Android $DISPLAY_VERSION" --notes "Android preview. Source commit: $SOURCE_COMMIT"
 fi
-gh release edit "$tag" -R "$GITHUB_REPOSITORY" --draft=false --latest
+gh release edit "$tag" -R "$GITHUB_REPOSITORY" --title "Jay Android $DISPLAY_VERSION" --draft=false --latest
